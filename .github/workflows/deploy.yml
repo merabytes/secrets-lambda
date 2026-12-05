@@ -227,7 +227,10 @@ jobs:
         TARGET_REGISTRY: ${{ steps.check-lambda.outputs.ecr_registry }}
       run: |
         echo "Building Docker image..."
-        docker build -t $TARGET_REGISTRY/${{ env.ECR_REPOSITORY }}:$IMAGE_TAG -f Dockerfile .
+        # Lambda rejects OCI image indexes with attestations: build a single-platform
+        # image without provenance/SBOM so ECR gets a plain image manifest.
+        docker build --platform linux/amd64 --provenance=false --sbom=false \
+          -t $TARGET_REGISTRY/${{ env.ECR_REPOSITORY }}:$IMAGE_TAG -f Dockerfile .
         
         echo "Tagging image for ${{ matrix.aws_region }} ECR..."
         docker tag $TARGET_REGISTRY/${{ env.ECR_REPOSITORY }}:$IMAGE_TAG $TARGET_REGISTRY/${{ env.ECR_REPOSITORY }}:latest
