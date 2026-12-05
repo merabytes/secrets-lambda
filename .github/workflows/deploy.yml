@@ -188,17 +188,14 @@ jobs:
       if: steps.parse-config.outputs.has_config == 'true'
       id: check-lambda
       run: |
-        if aws lambda get-function --function-name ${{ env.LAMBDA_FUNCTION_NAME }} --region ${{ matrix.aws_region }} >/dev/null 2>&1; then
-          echo "exists=true" >> $GITHUB_OUTPUT
-          echo "✓ Lambda function exists in ${{ matrix.aws_region }}"
-          
-          # Get the current image URI to determine the ECR registry for this region
-          IMAGE_URI=$(aws lambda get-function \
+        if IMAGE_URI=$(aws lambda get-function \
             --function-name ${{ env.LAMBDA_FUNCTION_NAME }} \
             --region ${{ matrix.aws_region }} \
             --query 'Code.ImageUri' \
-            --output text)
-          
+            --output text 2>/tmp/get-function.err); then
+          echo "exists=true" >> $GITHUB_OUTPUT
+          echo "✓ Lambda function exists in ${{ matrix.aws_region }}"
+
           echo "Current image URI: $IMAGE_URI"
           
           # Extract the ECR registry URL (everything before the repository name)
@@ -206,10 +203,14 @@ jobs:
           ECR_REGISTRY=$(echo "$IMAGE_URI" | cut -d'/' -f1)
           echo "ECR Registry for this region: $ECR_REGISTRY"
           echo "ecr_registry=$ECR_REGISTRY" >> $GITHUB_OUTPUT
-        else
+        elif grep -q ResourceNotFoundException /tmp/get-function.err; then
           echo "exists=false" >> $GITHUB_OUTPUT
           echo "⚠️  Lambda function does not exist in ${{ matrix.aws_region }}"
           echo "Lambda must be created manually before first deployment"
+        else
+          # Any other error (auth, permissions, throttling) must not look like a skipped region
+          echo "::error::aws lambda get-function failed in ${{ matrix.aws_region }}: $(cat /tmp/get-function.err)"
+          exit 1
         fi
 
     - name: Login to Amazon ECR for ${{ matrix.aws_region }}
