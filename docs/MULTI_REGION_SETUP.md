@@ -177,8 +177,7 @@ Add the following secrets:
 
 | Secret Name | Description | Example Value |
 |-------------|-------------|---------------|
-| `AWS_ACCESS_KEY_ID` | AWS access key for deployment | `AKIA...` |
-| `AWS_SECRET_ACCESS_KEY` | AWS secret key | `wJalr...` |
+| `AWS_DEPLOY_ROLE_ARN` | GitHub OIDC deploy role (see `infra/github-deploy-role.yml`) | `arn:aws:iam::123456789012:role/secrets-lambda-github-deploy` |
 | `ECR_REGISTRY` | ECR registry URL | `123456789.dkr.ecr.eu-west-1.amazonaws.com` |
 
 ### Global Secrets (Optional)

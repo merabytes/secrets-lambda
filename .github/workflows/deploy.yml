@@ -180,8 +180,10 @@ jobs:
       if: steps.parse-config.outputs.has_config == 'true'
       uses: aws-actions/configure-aws-credentials@v4
       with:
-        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        # GitHub OIDC: short-lived credentials from the least-privilege deploy role
+        # (infra/github-deploy-role.yml). No static AWS keys in repo secrets.
+        role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        role-session-name: secrets-lambda-deploy-${{ github.run_id }}
         aws-region: ${{ matrix.aws_region }}
 
     - name: Check if Lambda function exists

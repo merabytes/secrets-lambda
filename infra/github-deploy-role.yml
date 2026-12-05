@@ -1,0 +1,96 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Least-privilege IAM role assumed by GitHub Actions (OIDC, no static keys) to
+  deploy the acido-secrets container image to ECR and update the acido-secrets
+  Lambda function in every region. Deploy once per account (IAM is global).
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: merabytes/secrets-lambda
+    Description: owner/repo allowed to assume the role
+  GitHubRef:
+    Type: String
+    Default: refs/heads/main
+    Description: Git ref allowed to assume the role
+  FunctionName:
+    Type: String
+    Default: acido-secrets
+  EcrRepositoryName:
+    Type: String
+    Default: acido-secrets
+  CreateOIDCProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: >
+      Set to false if the account already has the
+      token.actions.githubusercontent.com OIDC provider.
+
+Conditions:
+  ShouldCreateOIDCProvider: !Equals [!Ref CreateOIDCProvider, "true"]
+
+Resources:
+  GitHubOIDCProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: ShouldCreateOIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: secrets-lambda-github-deploy
+      Description: GitHub Actions deploy role for acido-secrets (ECR push + Lambda update)
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:${GitHubRef}
+      Policies:
+        - PolicyName: deploy-acido-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Registry login token: AWS does not support resource scoping here.
+              - Sid: EcrLogin
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: EcrPushPull
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                  # Lambda checks/sets the repo policy when it updates an image function
+                  - ecr:GetRepositoryPolicy
+                  - ecr:SetRepositoryPolicy
+                Resource: !Sub arn:${AWS::Partition}:ecr:*:${AWS::AccountId}:repository/${EcrRepositoryName}
+              - Sid: LambdaDeploy
+                Effect: Allow
+                Action:
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                Resource: !Sub arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:${FunctionName}
+
+Outputs:
+  DeployRoleArn:
+    Description: Store as the AWS_DEPLOY_ROLE_ARN GitHub secret
+    Value: !GetAtt DeployRole.Arn

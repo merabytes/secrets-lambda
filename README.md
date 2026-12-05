@@ -427,8 +427,7 @@ The service supports multi-region deployment to AWS Lambda across multiple geogr
    - Each Key Vault should have appropriate permissions configured
 
 3. **GitHub Secrets** configured (Global):
-   - `AWS_ACCESS_KEY_ID` - AWS access key for deployment
-   - `AWS_SECRET_ACCESS_KEY` - AWS secret key for deployment
+   - `AWS_DEPLOY_ROLE_ARN` - ARN of the GitHub OIDC deploy role created from `infra/github-deploy-role.yml` (no static AWS keys)
    - `CF_SECRET_KEY` - CloudFlare Turnstile secret key (optional, for bot protection)
    - `CORS_ORIGIN` - Comma-separated list of allowed CORS origins (optional, defaults to secrets.merabytes.com, app.merabytes.com, and local.merabytes.com)
 
