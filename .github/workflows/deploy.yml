@@ -130,7 +130,13 @@ jobs:
         AZURE_CLIENT_ID=$(echo "$REGION_CONFIG" | jq -r '.AZURE_CLIENT_ID // empty')
         AZURE_CLIENT_SECRET=$(echo "$REGION_CONFIG" | jq -r '.AZURE_CLIENT_SECRET // empty')
         KEY_VAULT_NAME=$(echo "$REGION_CONFIG" | jq -r '.AZURE_KEY_VAULT_NAME // empty')
-        
+
+        # Values extracted from the JSON secret are not masked automatically:
+        # register them so they never show up in logs (step env, command output).
+        [ -n "$AZURE_CLIENT_SECRET" ] && echo "::add-mask::$AZURE_CLIENT_SECRET"
+        [ -n "$AZURE_TENANT_ID" ] && echo "::add-mask::$AZURE_TENANT_ID"
+        [ -n "$AZURE_CLIENT_ID" ] && echo "::add-mask::$AZURE_CLIENT_ID"
+
         # Validate all required fields are present
         MISSING_FIELDS=()
         
@@ -243,7 +249,8 @@ jobs:
         aws lambda update-function-code \
           --function-name ${{ env.LAMBDA_FUNCTION_NAME }} \
           --image-uri $REGION_IMAGE_URI \
-          --region ${{ matrix.aws_region }}
+          --region ${{ matrix.aws_region }} \
+          --query 'LastUpdateStatus' --output text
 
     - name: Wait for Lambda update to complete
       if: steps.parse-config.outputs.has_config == 'true' && steps.check-lambda.outputs.exists == 'true'
@@ -281,7 +288,8 @@ jobs:
         aws lambda update-function-configuration \
           --function-name ${{ env.LAMBDA_FUNCTION_NAME }} \
           --environment "Variables={${ENV_VARS}}" \
-          --region ${{ matrix.aws_region }}
+          --region ${{ matrix.aws_region }} \
+          --query 'LastUpdateStatus' --output text
 
     - name: Wait for environment update to complete
       if: steps.parse-config.outputs.has_config == 'true' && steps.check-lambda.outputs.exists == 'true'
